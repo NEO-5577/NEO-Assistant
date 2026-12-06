@@ -46,3 +46,100 @@ void main() {
 }
 """)
 print("Applied compatibility and smoke-test repairs.")
+
+
+# Prevent authentication requests from leaving the UI in an endless loading state.
+# A production build must pass --dart-define=NEO_API_BASE_URL=https://<deployed-api>/api/v1/.
+api_file = mobile / "lib/core/api/neo_auth_api.dart"
+api_file.write_text(r'''import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:http/http.dart' as http;
+import '../session/neo_session_store.dart';
+
+class NeoAuthApi {
+  final NeoSessionStore session;
+  final http.Client _client;
+  NeoAuthApi({required this.session, http.Client? client}) : _client = client ?? http.Client();
+
+  Uri _uri(String path) {
+    final base = Uri.parse(NeoSessionStore.apiBaseUrl);
+    if (!base.hasScheme || !base.hasAuthority || !{'http', 'https'}.contains(base.scheme)) {
+      throw Exception('عنوان خادم نيو غير مضبوط. يلزم إعداد NEO_API_BASE_URL.');
+    }
+    return base.resolve(path);
+  }
+
+  Future<http.Response> _post(String path, Map<String, dynamic> payload) async {
+    try {
+      return await _client.post(
+        _uri(path),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(payload),
+      ).timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw Exception('انتهت مهلة الاتصال بخادم نيو. تحقق من اتصال الإنترنت وعنوان الخادم ثم أعد المحاولة.');
+    } on SocketException {
+      throw Exception('تعذر الوصول إلى خادم نيو. عنوان 10.0.2.2 مخصص للمحاكي؛ يلزم عنوان خادم متاح للهاتف.');
+    } on http.ClientException {
+      throw Exception('تعذر إنشاء اتصال آمن بخادم نيو. تحقق من عنوان API وإعدادات الشبكة.');
+    }
+  }
+
+  Future<Map<String, dynamic>> register({required String name, required String email, required String password}) async =>
+      _decode(await _post('auth/register', {'display_name': name, 'email': email, 'password': password, 'preferred_language': 'ar'}));
+
+  Future<void> verifyEmail(String token) async => _decode(await _post('auth/verify-email', {'token': token}));
+  Future<void> resendVerification(String email) async => _decode(await _post('auth/resend-verification', {'email': email}));
+  Future<void> requestPasswordReset(String email) async => _decode(await _post('auth/password-reset/request', {'email': email}));
+  Future<void> confirmPasswordReset({required String token, required String newPassword}) async =>
+      _decode(await _post('auth/password-reset/confirm', {'token': token, 'new_password': newPassword}));
+
+  Future<void> login({required String email, required String password}) async {
+    final data = _decode(await _post('auth/login', {'email': email, 'password': password}));
+    await session.saveTokens(data['access_token'] as String, data['refresh_token'] as String);
+  }
+
+  Future<void> logout() async {
+    final refresh = await session.readRefreshToken();
+    if (refresh != null) {
+      try { await _post('auth/logout', {'refresh_token': refresh}); } catch (_) {}
+    }
+    await session.clear();
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    dynamic decoded;
+    try { decoded = jsonDecode(response.body); } catch (_) { decoded = <String, dynamic>{}; }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final detail = decoded is Map ? (decoded['detail'] ?? 'Request failed') : 'Request failed';
+      throw Exception('$detail');
+    }
+    return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+  }
+}
+''')
+
+# Bound token refresh too, so app startup cannot wait forever on a stale session.
+session_file = mobile / "lib/core/session/neo_session_store.dart"
+s = session_file.read_text()
+old = "body: jsonEncode({'refresh_token': refresh}));"
+new = "body: jsonEncode({'refresh_token': refresh})).timeout(const Duration(seconds: 10));"
+if old not in s:
+    raise SystemExit("Expected session refresh request not found; refusing silent patch")
+session_file.write_text(s.replace(old, new))
+
+# Never call setState after the auth screen has been disposed.
+p = mobile / "lib/main.dart"
+s = p.read_text()
+old = """    } catch (e) {
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {"""
+new = """    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {"""
+if old not in s:
+    raise SystemExit("Expected auth submit error handler not found; refusing silent patch")
+s = s.replace(old, new)
+p.write_text(s)
+print("Applied bounded authentication networking and safe error handling.")
