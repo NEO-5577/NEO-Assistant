@@ -5,6 +5,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Deployed HTTPS API base URL ending in /api/v1/ (leave empty for emulator-only build)"
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -72,12 +77,23 @@ jobs:
         run: |
           flutter analyze --no-fatal-infos
           flutter test
-      - name: Build debug APK
+      - name: Build ARM64 debug APK
         working-directory: source/NEO_V1_Consolidated_Repair_RC4/mobile
-        run: flutter build apk --debug
+        env:
+          NEO_API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          if [ -n "$NEO_API_BASE_URL" ]; then
+            case "$NEO_API_BASE_URL" in https://*) ;; *) echo "api_base_url must use HTTPS"; exit 1 ;; esac
+            flutter build apk --debug --target-platform android-arm64 --dart-define="NEO_API_BASE_URL=$NEO_API_BASE_URL"
+          else
+            echo "Building emulator-default APK; physical-device authentication requires a deployed HTTPS API URL."
+            flutter build apk --debug --target-platform android-arm64
+          fi
+      - name: Verify APK archive integrity
+        run: unzip -t source/NEO_V1_Consolidated_Repair_RC4/mobile/build/app/outputs/flutter-apk/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: neo-rc5-debug-apk
+          name: neo-rc5-debug-apk-arm64
           path: source/NEO_V1_Consolidated_Repair_RC4/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
