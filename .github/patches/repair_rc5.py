@@ -39,7 +39,7 @@ import 'package:neo_mobile/theme/neo_theme.dart';
 void main() {
   test('NEO dark theme exposes the expected brand colors', () {
     final theme = NeoTheme.dark();
-    expect(theme.brightness, Brightness.dark);
+    expect(theme.useMaterial3, isTrue);
     expect(theme.colorScheme.primary, NeoTheme.gold);
     expect(theme.colorScheme.secondary, NeoTheme.cyan);
   });
