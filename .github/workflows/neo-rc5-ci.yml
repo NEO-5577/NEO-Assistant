@@ -10,39 +10,49 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/pyproject.toml
-      - run: python -m pip install -e ".[test]"
-      - run: python -m compileall -q app alembic tests
-      - run: python -m pytest -q
+      - name: Extract RC5 source
+        run: |
+          unzip -q 'NEO_V1_RC5_AUDITED(1).zip' -d source
+      - name: Install backend and test dependencies
+        working-directory: source/NEO_V1_RC5_Repaired/backend
+        run: python -m pip install -e ".[test]"
+      - name: Compile and test backend
+        working-directory: source/NEO_V1_RC5_Repaired/backend
+        run: |
+          python -m compileall -q app alembic tests
+          python -m pytest -q
   mobile:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: mobile
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Generate Android and iOS platform scaffolding
+      - name: Extract RC5 source
+        run: unzip -q 'NEO_V1_RC5_AUDITED(1).zip' -d source
+      - name: Generate Android and iOS scaffolding
+        working-directory: source/NEO_V1_RC5_Repaired/mobile
         run: flutter create . --platforms=android,ios
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --debug
+      - name: Resolve Flutter packages
+        working-directory: source/NEO_V1_RC5_Repaired/mobile
+        run: flutter pub get
+      - name: Analyze and test Flutter app
+        working-directory: source/NEO_V1_RC5_Repaired/mobile
+        run: |
+          flutter analyze
+          flutter test
+      - name: Build debug APK
+        working-directory: source/NEO_V1_RC5_Repaired/mobile
+        run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
           name: neo-rc5-debug-apk
-          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          path: source/NEO_V1_RC5_Repaired/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
