@@ -3,8 +3,7 @@ on:
   push:
     branches:
       - neo-rc5-inspect
-    paths:
-      - .github/workflows/inspect-rc5.yml
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -25,9 +24,9 @@ jobs:
           echo "## RC5 archive inspection" >> "$GITHUB_STEP_SUMMARY"
           echo 'Archive integrity: passed' >> "$GITHUB_STEP_SUMMARY"
           echo '### Extracted files' >> "$GITHUB_STEP_SUMMARY"
-          find extracted-rc5 -type f -printf '%P (%s bytes)\n' | sort | tee /tmp/rc5-files.txt >> "$GITHUB_STEP_SUMMARY"
+          find extracted-rc5 -type f -printf '%P (%s bytes)\n' | sort >> "$GITHUB_STEP_SUMMARY"
           echo '### Project manifests' >> "$GITHUB_STEP_SUMMARY"
-          find extracted-rc5 -type f \( -name package.json -o -name pubspec.yaml -o -name build.gradle -o -name settings.gradle -o -name pom.xml -o -name Cargo.toml -o -name pyproject.toml -o -name requirements.txt \) -print | sort | tee /tmp/rc5-manifests.txt >> "$GITHUB_STEP_SUMMARY"
+          find extracted-rc5 -type f \( -name package.json -o -name pubspec.yaml -o -name build.gradle -o -name settings.gradle -o -name pom.xml -o -name Cargo.toml -o -name pyproject.toml -o -name requirements.txt \) -print | sort >> "$GITHUB_STEP_SUMMARY"
       - name: Upload extracted RC5 source
         uses: actions/upload-artifact@v4
         with:
