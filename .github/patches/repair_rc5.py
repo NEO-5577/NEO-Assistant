@@ -185,3 +185,27 @@ for old, new in [
     s = s.replace(old, new)
 family_api.write_text(s)
 print("Applied 15-second network bounds to productivity and family API requests.")
+
+# Keep the regression test aligned with the corrected RC5 runtime metadata.
+test_file = root / "backend/tests/test_consolidation.py"
+s = test_file.read_text()
+old = """def test_app_release_metadata_is_rc4():
+    source = (ROOT / "app/main.py").read_text()
+    project = (ROOT / "pyproject.toml").read_text()
+    assert 'version="1.0.0-rc4"' in source
+    assert '"release":"1.0.0-rc4"' in source
+    assert 'version="1.0.0rc4"' in project
+"""
+new = """def test_app_release_metadata_is_rc5():
+    source = (ROOT / "app/main.py").read_text()
+    project = (ROOT / "pyproject.toml").read_text()
+    health = (ROOT / "app/api/routes/health.py").read_text()
+    assert 'version="1.0.0-rc5"' in source
+    assert '"release":"1.0.0-rc5"' in source
+    assert 'version="1.0.0rc5"' in project
+    assert '"version": "1.0.0-rc5"' in health
+"""
+if old not in s:
+    raise SystemExit("Expected RC4 release metadata regression test not found")
+test_file.write_text(s.replace(old, new))
+print("Updated release metadata regression test to RC5.")
