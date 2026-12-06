@@ -80,7 +80,7 @@ jobs:
       - name: Build ARM64 debug APK
         working-directory: source/NEO_V1_Consolidated_Repair_RC4/mobile
         env:
-          NEO_API_BASE_URL: ${{ inputs.api_base_url }}
+          NEO_API_BASE_URL: ${{ inputs.api_base_url || 'https://neo-rc5-api.onrender.com/api/v1/' }}
         run: |
           if [ -n "$NEO_API_BASE_URL" ]; then
             case "$NEO_API_BASE_URL" in https://*) ;; *) echo "api_base_url must use HTTPS"; exit 1 ;; esac
