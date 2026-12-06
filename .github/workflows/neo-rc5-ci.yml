@@ -28,6 +28,17 @@ jobs:
         run: |
           python -m compileall -q app alembic tests
           python -m pytest -q
+      - name: Package audited RC5 source for full inspection
+        if: success()
+        run: |
+          cd source
+          zip -qr ../neo-rc5-source-audit.zip NEO_V1_Consolidated_Repair_RC4
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: neo-rc5-source-audit
+          path: neo-rc5-source-audit.zip
+          retention-days: 7
   mobile:
     runs-on: ubuntu-latest
     timeout-minutes: 30
