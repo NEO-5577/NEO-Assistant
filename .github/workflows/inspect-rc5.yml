@@ -1,0 +1,37 @@
+name: Inspect NEO RC5
+on:
+  push:
+    branches:
+      - neo-rc5-inspect
+    paths:
+      - .github/workflows/inspect-rc5.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Validate and extract RC5 archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive='NEO_V1_RC5_AUDITED(1).zip'
+          test -s "$archive"
+          unzip -t "$archive"
+          mkdir -p extracted-rc5
+          unzip -q "$archive" -d extracted-rc5
+          echo "## RC5 archive inspection" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Archive integrity: passed' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Extracted files' >> "$GITHUB_STEP_SUMMARY"
+          find extracted-rc5 -type f -printf '%P (%s bytes)\n' | sort | tee /tmp/rc5-files.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '### Project manifests' >> "$GITHUB_STEP_SUMMARY"
+          find extracted-rc5 -type f \( -name package.json -o -name pubspec.yaml -o -name build.gradle -o -name settings.gradle -o -name pom.xml -o -name Cargo.toml -o -name pyproject.toml -o -name requirements.txt \) -print | sort | tee /tmp/rc5-manifests.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload extracted RC5 source
+        uses: actions/upload-artifact@v4
+        with:
+          name: neo-rc5-extracted-source
+          path: extracted-rc5/
+          if-no-files-found: error
+          retention-days: 7
