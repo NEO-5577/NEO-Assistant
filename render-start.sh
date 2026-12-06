@@ -19,6 +19,7 @@ for k, v in (("NEO_ADMIN_DATABASE_URL", admin), ("NEO_MIGRATION_DATABASE_URL", m
     print("export " + k + "=" + shlex.quote(v))
 PY
 )"
+alembic upgrade head
 psql "$NEO_ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -v neo_app_password="$NEO_APP_PASSWORD" -v neo_worker_password="$NEO_WORKER_PASSWORD" <<'SQL'
 SELECT format('CREATE ROLE neo_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', :'neo_app_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'neo_app')\gexec
@@ -39,5 +40,4 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO neo_app;
 GRANT EXECUTE ON FUNCTION public.neo_consume_password_reset(varchar, varchar) TO neo_app;
 SQL
-alembic upgrade head
 exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}"
