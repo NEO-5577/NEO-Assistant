@@ -209,3 +209,81 @@ if old not in s:
     raise SystemExit("Expected RC4 release metadata regression test not found")
 test_file.write_text(s.replace(old, new))
 print("Updated release metadata regression test to RC5.")
+
+# Support transactional email over HTTPS (Resend) for hosts that restrict SMTP egress.
+# SMTP remains available for providers that permit it.
+config_file = root / "backend/app/core/config.py"
+config_text = config_file.read_text()
+if "resend_api_key:" not in config_text:
+    anchor = "    smtp_from_email: str | None = None\n"
+    if anchor not in config_text:
+        raise SystemExit("Cannot safely add Resend configuration: SMTP settings anchor missing")
+    config_file.write_text(config_text.replace(anchor, anchor + "    resend_api_key: str | None = None\n"))
+
+mailer_file = root / "backend/app/services/mailer.py"
+mailer_file.write_text("""import asyncio
+import smtplib
+from email.message import EmailMessage
+import httpx
+from app.core.config import settings
+
+
+def email_delivery_configured() -> bool:
+    return bool(settings.smtp_from_email and (settings.resend_api_key or settings.smtp_host))
+
+
+async def _send_email(to_email: str, subject: str, body: str) -> None:
+    if not email_delivery_configured():
+        raise RuntimeError("email_delivery_not_configured")
+    if settings.resend_api_key:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+                json={"from": settings.smtp_from_email, "to": [to_email], "subject": subject, "text": body},
+            )
+            response.raise_for_status()
+        return
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = settings.smtp_from_email
+    msg["To"] = to_email
+    msg.set_content(body)
+
+    def _send():
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+            if settings.smtp_use_tls:
+                server.starttls()
+            if settings.smtp_username:
+                server.login(settings.smtp_username, settings.smtp_password or "")
+            server.send_message(msg)
+
+    await asyncio.to_thread(_send)
+
+
+async def send_verification_email(to_email: str, token: str) -> None:
+    await _send_email(
+        to_email,
+        "Verify your NEO account",
+        f"Your NEO email verification code is:\\n\\n{token}\\n\\nEnter this code in the NEO app. It expires in 24 hours.",
+    )
+
+
+async def send_family_invitation_email(to_email: str, token: str) -> None:
+    link = f"{settings.public_app_url.rstrip('/')}/accept-family-invitation?token={token}"
+    await _send_email(
+        to_email,
+        "You have a NEO family invitation",
+        f"You were invited to join a NEO family space.\\n\\nInvitation code: {token}\\n\\nA web link may also be configured here: {link}\\nThe invitation expires in 7 days.",
+    )
+
+
+async def send_password_reset_email(to_email: str, token: str) -> None:
+    await _send_email(
+        to_email,
+        "Reset your NEO password",
+        f"A password reset was requested for your NEO account.\\n\\nOne-time reset code: {token}\\n\\nThe code expires in 30 minutes. If you did not request this, ignore this email.",
+    )
+""")
+print("Added Resend HTTPS email transport support to RC5 source repair.");
