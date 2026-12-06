@@ -143,3 +143,19 @@ if old not in s:
 s = s.replace(old, new)
 p.write_text(s)
 print("Applied bounded authentication networking and safe error handling.")
+
+# Align runtime and package metadata with the audited RC5 release candidate.
+version_files = {
+    root / "backend/app/main.py": [('1.0.0-rc4', '1.0.0-rc5')],
+    root / "backend/app/api/routes/health.py": [('1.0.0-rc3', '1.0.0-rc5')],
+    root / "backend/pyproject.toml": [('version="1.0.0rc4"', 'version="1.0.0rc5"')],
+    root / "mobile/README.md": [('# NEO Mobile RC3', '# NEO Mobile RC5')],
+}
+for path, replacements in version_files.items():
+    content = path.read_text()
+    for old, new in replacements:
+        if old not in content:
+            raise SystemExit(f"Expected RC version marker not found in {path}: {old}")
+        content = content.replace(old, new)
+    path.write_text(content)
+print("Aligned API, health, package, and mobile documentation versions to RC5.")
