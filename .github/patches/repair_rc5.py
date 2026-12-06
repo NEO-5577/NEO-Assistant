@@ -159,3 +159,29 @@ for path, replacements in version_files.items():
         content = content.replace(old, new)
     path.write_text(content)
 print("Aligned API, health, package, and mobile documentation versions to RC5.")
+
+# Bound all authenticated mobile API requests so feature screens cannot spin forever.
+productivity_api = mobile / "lib/core/api/neo_productivity_api.dart"
+s = productivity_api.read_text()
+for old, new in [
+    ("await _client.get(uri, headers: headers);", "await _client.get(uri, headers: headers).timeout(const Duration(seconds: 15));"),
+    ("await _client.post(uri, headers: headers, body: jsonEncode(body ?? {}));", "await _client.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 15));"),
+    ("await _client.patch(uri, headers: headers, body: jsonEncode(body ?? {}));", "await _client.patch(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 15));"),
+    ("await _client.delete(uri, headers: headers);", "await _client.delete(uri, headers: headers).timeout(const Duration(seconds: 15));"),
+]:
+    if old not in s:
+        raise SystemExit(f"Expected productivity API request not found: {old}")
+    s = s.replace(old, new)
+productivity_api.write_text(s)
+
+family_api = mobile / "lib/core/api/neo_family_api.dart"
+s = family_api.read_text()
+for old, new in [
+    ("await _client.get(uri, headers: headers);", "await _client.get(uri, headers: headers).timeout(const Duration(seconds: 15));"),
+    ("await _client.post(uri, headers: headers, body: jsonEncode(body ?? {}));", "await _client.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 15));"),
+]:
+    if old not in s:
+        raise SystemExit(f"Expected family API request not found: {old}")
+    s = s.replace(old, new)
+family_api.write_text(s)
+print("Applied 15-second network bounds to productivity and family API requests.")
