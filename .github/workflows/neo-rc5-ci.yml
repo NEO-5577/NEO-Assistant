@@ -30,12 +30,22 @@ jobs:
           python -m pytest -q
   mobile:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('source/NEO_V1_Consolidated_Repair_RC4/mobile/android/**/*.gradle*', 'source/NEO_V1_Consolidated_Repair_RC4/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Extract RC5 source
         run: unzip -q 'NEO_V1_RC5_AUDITED(1).zip' -d source
       - name: Apply RC5 compatibility repairs
