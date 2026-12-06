@@ -3,24 +3,22 @@ set -eu
 : "${NEO_MIGRATION_DATABASE_URL:?Missing database connection}"
 : "${NEO_APP_PASSWORD:?Missing generated runtime database password}"
 : "${NEO_WORKER_PASSWORD:?Missing generated worker database password}"
-DB_URL="$NEO_MIGRATION_DATABASE_URL"
-case "$DB_URL" in
-  postgres://*) DB_URL="postgresql://${DB_URL#postgres://}" ;;
-esac
-export DB_URL
-python - <<'PY'
-import os
+eval "$(python - <<'PY'
+import os, shlex
 from urllib.parse import urlsplit, urlunsplit, quote
-base = os.environ["DB_URL"]
+base = os.environ["NEO_MIGRATION_DATABASE_URL"]
+if base.startswith("postgres://"):
+    base = "postgresql://" + base[len("postgres://"):]
 p = urlsplit(base)
 host = p.netloc.rsplit("@", 1)[-1]
 db = p.path
-userinfo = p.netloc.rsplit("@", 1)[0] if "@" in p.netloc else ""
-admin_url = urlunsplit(("postgresql", p.netloc, p.path, p.query, ""))
-os.environ["NEO_MIGRATION_DATABASE_URL"] = urlunsplit(("postgresql+psycopg", p.netloc, p.path, p.query, ""))
-os.environ["NEO_DATABASE_URL"] = urlunsplit(("postgresql+asyncpg", quote("neo_app")+":"+quote(os.environ["NEO_APP_PASSWORD"])+"@"+host, db, p.query, ""))
-os.environ["NEO_ADMIN_DATABASE_URL"] = admin_url
+admin = urlunsplit(("postgresql", p.netloc, p.path, p.query, ""))
+migration = urlunsplit(("postgresql+psycopg", p.netloc, p.path, p.query, ""))
+runtime = urlunsplit(("postgresql+asyncpg", quote("neo_app")+":"+quote(os.environ["NEO_APP_PASSWORD"])+"@"+host, db, p.query, ""))
+for k, v in (("NEO_ADMIN_DATABASE_URL", admin), ("NEO_MIGRATION_DATABASE_URL", migration), ("NEO_DATABASE_URL", runtime)):
+    print("export " + k + "=" + shlex.quote(v))
 PY
+)"
 psql "$NEO_ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -v neo_app_password="$NEO_APP_PASSWORD" -v neo_worker_password="$NEO_WORKER_PASSWORD" <<'SQL'
 SELECT format('CREATE ROLE neo_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', :'neo_app_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'neo_app')\gexec
@@ -41,7 +39,5 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO neo_app;
 GRANT EXECUTE ON FUNCTION public.neo_consume_password_reset(varchar, varchar) TO neo_app;
 SQL
-export NEO_DATABASE_URL
-export NEO_MIGRATION_DATABASE_URL
 alembic upgrade head
 exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}"
